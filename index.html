@@ -160,7 +160,7 @@ function renderOverview(){
     ['ДРР от выручки',percent(pct(finance[6],finance[2])),'реклама ÷ выручка'],
     [market==='Ozon'?'Логистика и размещение, ₽':'Логистика, ₽',fmt(finance[5],2),'расходы из финансовой детализации'],
     ['Процент выкупа',percent(buyout),funnelDates||'по отчёту площадки'],
-    ['Заказано, шт',useFunnel?fmt(funnel.count):orderText(count),funnelDates||'подтверждённый минимум'],
+    ['Заказы, шт',useFunnel?fmt(funnel.count):orderText(count),funnelDates||'подтверждённый минимум'],
     ['Сумма заказов, ₽',orderAmount,funnelDates||'по доступным заказам'],
     ['Сумма выкупов, ₽',fmt(useFunnel?funnel.boughtAmount:null,2),funnelDates||'по отчёту площадки'],
     ['Выручка, ₽',fmt(finance[2],2),'реализация за вычетом возвратов'],
@@ -322,7 +322,7 @@ function summarizeMonthlyRows(rows,from,to){
     saleDays, sold:sum(sold), revenue:sum(revenue),
     profit:sum(profit), margin:matchedPercent(profit,revenue), adRate:matchedPercent(ads,revenue),
     logistics:totals(/^(?:Логистика|Начисления за доставку)(?:, ₽)?$/i) ?? totals(/^Обработка и доставка$/i,/^Возвраты и отмены$/i),
-    buyoutPercent, orders:totals(/^Заказано, шт$/i), orderAmount:totals(/^Сумма заказов/i),
+    buyoutPercent, orders:totals(/^(?:Заказано|Заказы), шт$/i), orderAmount:totals(/^Сумма заказов/i),
     buyoutAmount:totals(/^Сумма выкупов/i), afterVAT:totals(/^Маржа после НДС/i),
     fines:totals(/^Штрафы(?:, ₽)?$/i), holds:totals(/^Удержания(?:, ₽)?$/i),
     otherCharges:totals(/^Другие услуги и штрафы/i)
@@ -339,7 +339,7 @@ function renderMonthlyOverview(rows){
     ['ДРР от выручки',percent(stats.adRate),Number.isFinite(stats.adRate)?'реклама ÷ выручка':missing],
     money('Логистика, ₽',stats.logistics,'по финансовой детализации'),
     ['Процент выкупа',percent(stats.buyoutPercent),Number.isFinite(stats.buyoutPercent)?period:missing],
-    ['Заказано, шт',fmt(stats.orders),Number.isFinite(stats.orders)?period:'Нет выгрузки заказов'],
+    ['Заказы, шт',fmt(stats.orders),Number.isFinite(stats.orders)?period:'Нет выгрузки заказов'],
     money('Сумма заказов, ₽',stats.orderAmount,period),
     money('Сумма выкупов, ₽',stats.buyoutAmount,period),
     money('Выручка, ₽',stats.revenue,'по отчёту о продажах'),
@@ -370,7 +370,7 @@ function renderHistory(){
     const percent=/%|ДРР/.test(label);
     const known=values.filter(Number.isFinite);
     const sum=!percent&&!/на 1|количество дней/i.test(label)&&known.length?known.reduce((total,value)=>total+value,0):null;
-    return [label,...values.map(value=>Number.isFinite(value)&&percent?fmt(value*100,2)+'%':fmt(value,2)),fmt(sum,2)];
+    return [label==='Заказано, шт'?'Заказы, шт':label,...values.map(value=>Number.isFinite(value)&&percent?fmt(value*100,2)+'%':fmt(value,2)),fmt(sum,2)];
   }));
 }
 function setupHistory(){
@@ -428,12 +428,12 @@ const orders=days.map(observedOrders),orderCount=orders.reduce((sum,n)=>sum+(n||
 const orderNote=market==='WB'?'Заказы по дате оформления из ленты WB. Знак ≥ показывает подтверждённый минимум, прочерк — нет подтверждённого количества.':(month==='12'?'В списке отправлений FBS подтверждены две единицы за 1 декабря. Знак ≥ означает подтверждённый минимум.':z.orderPeriod);
 $('coverage').append(el('p',orderNote),el('p','НДС выделен из выручки после возвратов до удержания комиссии. Для WB принята указанная ставка 22%, для Ozon использованы ставки карточек. Входные вычеты не учтены.'));
 const vatDays=days.map(d=>dailyVAT(d)),vatTotal=periodVAT(ps,whole);
-let cards=clean('cards');for(const [label,value,sub] of [['Заказано, шт',orderText(orderCount),orderCount?'подтверждённый минимум':'нет данных за выбранные дни'],['Продано, шт',fmt(v[0]),'за доступные дни'],['Возвраты, шт',fmt(v[1]),'за доступные дни'],['Выручка, ₽',fmt(v[2]),'после возвратов'],['Маржа, ₽',fmt(v[8]),'до налога'],['Маржа после НДС, ₽',fmt(afterVAT(v[8],vatTotal),2),'НДС с продаж, до входных вычетов'],['НДС с продаж, ₽',fmt(vatTotal,2),'до входных вычетов'],['Реклама, ₽',fmt(v[6]),'учтённые расходы'],['Себес/ед, ₽',ps.length===1?fmt(ps[0].cost):'—','номенклатура'],[market==='WB'?'Остаток на складе WB, шт':'Остаток FBO, шт',ps.length&&ps.every(p=>Number.isFinite(p.stock))?fmt(ps.reduce((s,p)=>s+p.stock,0)):'—','снимок номенклатуры']]){let c=el('div',null,'tile');c.append(el('span',label,'mut'),el('b',value),el('small',sub));cards.append(c)}
+let cards=clean('cards');for(const [label,value,sub] of [['Заказы, шт',orderText(orderCount),orderCount?'подтверждённый минимум':'нет данных за выбранные дни'],['Продано, шт',fmt(v[0]),'за доступные дни'],['Возвраты, шт',fmt(v[1]),'за доступные дни'],['Выручка, ₽',fmt(v[2]),'после возвратов'],['Маржа, ₽',fmt(v[8]),'до налога'],['Маржа после НДС, ₽',fmt(afterVAT(v[8],vatTotal),2),'НДС с продаж, до входных вычетов'],['НДС с продаж, ₽',fmt(vatTotal,2),'до входных вычетов'],['Реклама, ₽',fmt(v[6]),'учтённые расходы'],['Себес/ед, ₽',ps.length===1?fmt(ps[0].cost):'—','номенклатура'],[market==='WB'?'Остаток на складе WB, шт':'Остаток FBO, шт',ps.length&&ps.every(p=>Number.isFinite(p.stock))?fmt(ps.reduce((s,p)=>s+p.stock,0)):'—','снимок номенклатуры']]){let c=el('div',null,'tile');c.append(el('span',label,'mut'),el('b',value),el('small',sub));cards.append(c)}
 const fc=clean('fcards'),pace=confirmed&&v[0]!=null?(v[0]-v[1])/confirmed:null,stock=ps.length&&ps.every(p=>Number.isFinite(p.stock))?ps.reduce((s,p)=>s+p.stock,0):null;for(const [t,n,sub] of [['Чистые продажи/день',pace,'продажи за вычетом возвратов'],['Дней до нуля остатка',stock!=null&&pace>0?stock/pace:null,'FBO ÷ темп продаж'],['Прогноз до конца месяца',pace!=null&&pace>=0?pace*(last()-b):null,'штук при текущем темпе']]){let c=el('div',null,'tile');c.append(el('small',t),el('b',fmt(n,1)),el('small',sub));fc.append(c)}
 const gr=clean('graphs'),ser=(i,n,c)=>({n,c,v:rows.map(r=>r?.[i])});gr.append(chart('Продажи и возвраты','Штук по дате операции',[ser(0,'Продажи','#8b8afb'),ser(1,'Возвраты','#fb7185')],days),chart('Маржа % и ДРР %','Доля от выручки после возвратов',[{n:'Маржа %',c:'#34d399',v:rows.map(r=>r?pct(r[8],r[2]):null)},{n:'ДРР %',c:'#fbbf24',v:rows.map(r=>r?pct(r[6],r[2]):null)}],days),chart('Реклама и логистика','Расходы площадки, ₽',[ser(6,'Реклама','#b69afb'),ser(5,'Логистика','#71acff')],days),chart('Выручка и маржа','По операциям выбранной площадки, ₽',[ser(2,'Выручка','#8795ff'),ser(8,'Маржа','#34d399')],days));
 let mr=metrics.map((m,i)=>[m,...rows.map(r=>fmt(r?.[i],i>1?2:0)),fmt(v[i],i>1?2:0)]);const funnelPeriod=z.funnel;
 const matchesFunnel=whole&&funnelPeriod&&a<=funnelPeriod.from&&b>=funnelPeriod.to;
-mr.unshift(['Заказано, шт',...orders.map(orderText),matchesFunnel?fmt(funnelPeriod.count)+' ('+date(funnelPeriod.from)+'–'+date(funnelPeriod.to)+')':orderText(orderCount)]);
+mr.unshift(['Заказы, шт',...orders.map(orderText),matchesFunnel?fmt(funnelPeriod.count)+' ('+date(funnelPeriod.from)+'–'+date(funnelPeriod.to)+')':orderText(orderCount)]);
 mr.push(['НДС с продаж, ₽',...vatDays.map(v=>fmt(v,2)),fmt(vatTotal,2)]);
 mr.push(['Маржа после НДС, ₽',...rows.map((r,i)=>fmt(afterVAT(r?.[8],vatDays[i]),2)),fmt(afterVAT(v[8],vatTotal),2)]);
 for(const [lab,i] of [['Маржинальность, %',8],['ДРР, %',6]])mr.push([lab,...rows.map(r=>fmt(r?pct(r[i],r[2]):null,1)),fmt(pct(v[i],v[2]),1)]);for(const [label,pattern] of chargeLabels){
@@ -443,7 +443,7 @@ for(const [lab,i] of [['Маржинальность, %',8],['ДРР, %',6]])mr.
     fmt(reported.length?reported.reduce((sum,value)=>sum+value,0):null,2)]);
 }
 tbl('matrix',['Метрика',...days.map(date),'Σ'],mr);
-tbl('variants',['Категория','Артикул','SKU / код WB','Вариант','Заказано, шт','Продано','Возвраты','Выручка, ₽','Маржа, ₽',market==='WB'?'Склад WB':'FBO',market==='WB'?'Свой склад':'FBS'],ps.map(p=>{let v=total([p]);return [productGroup(p),p.a,key(p),p.size||'—',orderText(days.reduce((s,d)=>s+(z.orderObservations?.[d]?.[key(p)]||0),0)),fmt(v[0]),fmt(v[1]),fmt(v[2]),fmt(v[8]),fmt(p.stock),fmt(p.fbs)]}),i=>{mode=1;sel=key(ps[i]);render();$('top').scrollIntoView()});
+tbl('variants',['Категория','Артикул','SKU / код WB','Вариант','Заказы, шт','Продано','Возвраты','Выручка, ₽','Маржа, ₽',market==='WB'?'Склад WB':'FBO',market==='WB'?'Свой склад':'FBS'],ps.map(p=>{let v=total([p]);return [productGroup(p),p.a,key(p),p.size||'—',orderText(days.reduce((s,d)=>s+(z.orderObservations?.[d]?.[key(p)]||0),0)),fmt(v[0]),fmt(v[1]),fmt(v[2]),fmt(v[8]),fmt(p.stock),fmt(p.fbs)]}),i=>{mode=1;sel=key(ps[i]);render();$('top').scrollIntoView()});
 const sim=clean('skuSim');ps.forEach(p=>opt(sim,key(p),p.a+' · '+key(p)));fill();tbl('costTbl',['Артикул','SKU','Название','Себестоимость, ₽','Цена, ₽'],ps.map(p=>[p.a,key(p),p.name,fmt(p.cost),fmt(p.price)]));$('monthNote').textContent='Период исходного месячного листа: 1–'+z.end+' ноября. Здесь сохранены значения и порядок столбцов исходной таблицы. Фильтр дат управляет дневными блоками выше.';if(month==='12'){$('monthNote').textContent='Месячный финансовый отчёт за декабрь ещё не загружен.';clean('monthTbl');clean('originalTbl');return}const labels=z.headers;tbl('monthTbl',['Артикул',...labels],ps.filter(p=>p.mon).map(p=>[p.a,...p.mon.map((x,i)=>/%|ДРР|ДPР/.test(labels[i])?(Number.isFinite(x)?fmt(100*x,1)+'%':'—'):fmt(x,2))]));tbl('originalTbl',['Показатель',...days.map(date)],z.sourceDaily.map(r=>[r[0],...days.map(d=>{if(d>z.end&&!z.reportedSheet.includes(d))return '—';let x=r[d];return /%|ДРР/.test(r[0])?(Number.isFinite(x)?fmt(100*x,1)+'%':'—'):fmt(x,2)})]));}
 function fill(){const p=ps.find(p=>key(p)===$('skuSim').value);const v=p?total([p]):[];const n=v[0]-v[1],other=Number.isFinite(v[7])&&Number.isFinite(v[9])?v[7]+v[9]:null;const vals=[p?.price??(n>0?v[2]/n:null),p?.cost,pct(v[4],v[2]),n>0?v[5]/n:null,n>0?v[6]/n:null,n>0&&other!=null?other/n:null,(market==='WB'?22:D.Ozon.vatRates[p?.id])];vals.forEach((x,i)=>$('v'+i).value=Number.isFinite(x)&&x>=0?+x.toFixed(2):'');calc()}
 function calc(){const ins=Array.from({length:7},(_,i)=>$('v'+i));if(ins.slice(0,6).some(i=>i.value===''||!i.validity.valid)||!ins[6].validity.valid){$('result').textContent='Укажите недостающие значения для расчёта.';return}let [p,c,k,l,r,o,t]=ins.map(i=>Number(i.value)),gross=p*(1-k/100)-c-l-r-o,m=gross-includedVAT(p,t);$('result').textContent=(ins[6].value===''?'Маржа до налога':'Маржа после НДС с продаж (без вычетов)')+' на единицу: '+fmt(m,2)+' ₽ · '+fmt(pct(m,p),1)+'%';$('result').className=m<0?'bad':'good'}
