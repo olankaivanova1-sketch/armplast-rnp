@@ -178,8 +178,8 @@ function renderOverview(){
   renderMarginBreakdown(report);
 }
 const chargeLabels=[
-  ['Штрафы, ₽',/^(?:(?:сумма|всего)\s+)?штраф(?:ы|ов)?(?:\s+всего)?$/iu],
-  ['Удержания, ₽',/^(?:(?:сумма|всего)\s+)?(?:прочие\s+)?удержани[яй](?:\s+всего)?$/iu]
+  ['Штрафы, ₽',/^(?:(?:общая сумма|сумма|всего|итого)\s+)?штраф(?:ы|ов)?(?:\s+всего)?$/iu],
+  ['Удержания, ₽',/^(?:(?:сумма|всего)\s+)?(?:прочие\s+)?удержани[яй](?:\s*\/\s*выплаты)?(?:\s+всего)?$/iu]
 ];
 function chargeLabel(label){
   return String(label).replace(/[\s(,]*(?:₽|руб\.?)\)?\s*$/iu,'').trim();
@@ -297,14 +297,16 @@ function renderHistory(){
   $('monthReportTitle').textContent=historyMonths[Number(month)-5]+' 2026';
   clean('historyTable');
   $('historyNote').textContent=rows
-    ? market+' · Дневной отчёт по всему кабинету. Значения и названия показателей взяты из исходной таблицы.'
+    ? market+' · Заказы, продажи и начисления по дням. Прочерк означает, что показатель или дата отсутствует в источнике.'
     : market+' · За этот месяц архивный отчёт ещё не загружен.';
   if(!rows)return;
   const monthNumber=period.slice(5);
   const heads=Array.from({length:rows[0].length-1},(_,i)=>String(i+1).padStart(2,'0')+'.'+monthNumber);
-  tbl('historyTable',['Показатель',...heads],rows.map(([label,...values])=>{
+  tbl('historyTable',['Показатель',...heads,'Σ'],rows.map(([label,...values])=>{
     const percent=/%|ДРР/.test(label);
-    return [label,...values.map(value=>Number.isFinite(value)&&percent?fmt(value*100,2)+'%':fmt(value,2))];
+    const known=values.filter(Number.isFinite);
+    const sum=!percent&&!/на 1|количество дней/i.test(label)&&known.length?known.reduce((total,value)=>total+value,0):null;
+    return [label,...values.map(value=>Number.isFinite(value)&&percent?fmt(value*100,2)+'%':fmt(value,2)),fmt(sum,2)];
   }));
 }
 function setupHistory(){
@@ -369,7 +371,13 @@ const matchesFunnel=whole&&funnelPeriod&&a<=funnelPeriod.from&&b>=funnelPeriod.t
 mr.unshift(['Заказано, шт',...orders.map(orderText),matchesFunnel?fmt(funnelPeriod.count)+' ('+date(funnelPeriod.from)+'–'+date(funnelPeriod.to)+')':orderText(orderCount)]);
 mr.push(['НДС с продаж, ₽',...vatDays.map(v=>fmt(v,2)),fmt(vatTotal,2)]);
 mr.push(['Маржа после НДС, ₽',...rows.map((r,i)=>fmt(afterVAT(r?.[8],vatDays[i]),2)),fmt(afterVAT(v[8],vatTotal),2)]);
-for(const [lab,i] of [['Маржинальность, %',8],['ДРР, %',6]])mr.push([lab,...rows.map(r=>fmt(r?pct(r[i],r[2]):null,1)),fmt(pct(v[i],v[2]),1)]);tbl('matrix',['Метрика',...days.map(date),'Σ'],mr);
+for(const [lab,i] of [['Маржинальность, %',8],['ДРР, %',6]])mr.push([lab,...rows.map(r=>fmt(r?pct(r[i],r[2]):null,1)),fmt(pct(v[i],v[2]),1)]);for(const [label,pattern] of chargeLabels){
+  const values=chargeSeries(z,pattern,days);
+  const reported=values.filter(Number.isFinite);
+  mr.push([label.replace(', ₽',' по кабинету, ₽'),...values.map(value=>fmt(value,2)),
+    fmt(reported.length?reported.reduce((sum,value)=>sum+value,0):null,2)]);
+}
+tbl('matrix',['Метрика',...days.map(date),'Σ'],mr);
 tbl('variants',['Категория','Артикул','SKU / код WB','Вариант','Заказано, шт','Продано','Возвраты','Выручка, ₽','Маржа, ₽',market==='WB'?'Склад WB':'FBO',market==='WB'?'Свой склад':'FBS'],ps.map(p=>{let v=total([p]);return [productGroup(p),p.a,key(p),p.size||'—',orderText(days.reduce((s,d)=>s+(z.orderObservations?.[d]?.[key(p)]||0),0)),fmt(v[0]),fmt(v[1]),fmt(v[2]),fmt(v[8]),fmt(p.stock),fmt(p.fbs)]}),i=>{mode=1;sel=key(ps[i]);render();$('top').scrollIntoView()});
 const sim=clean('skuSim');ps.forEach(p=>opt(sim,key(p),p.a+' · '+key(p)));fill();tbl('costTbl',['Артикул','SKU','Название','Себестоимость, ₽','Цена, ₽'],ps.map(p=>[p.a,key(p),p.name,fmt(p.cost),fmt(p.price)]));$('monthNote').textContent='Период исходного месячного листа: 1–'+z.end+' ноября. Здесь сохранены значения и порядок столбцов исходной таблицы. Фильтр дат управляет дневными блоками выше.';if(month==='12'){$('monthNote').textContent='Месячный финансовый отчёт за декабрь ещё не загружен.';clean('monthTbl');clean('originalTbl');return}const labels=z.headers;tbl('monthTbl',['Артикул',...labels],ps.filter(p=>p.mon).map(p=>[p.a,...p.mon.map((x,i)=>/%|ДРР|ДPР/.test(labels[i])?(Number.isFinite(x)?fmt(100*x,1)+'%':'—'):fmt(x,2))]));tbl('originalTbl',['Показатель',...days.map(date)],z.sourceDaily.map(r=>[r[0],...days.map(d=>{if(d>z.end&&!z.reportedSheet.includes(d))return '—';let x=r[d];return /%|ДРР/.test(r[0])?(Number.isFinite(x)?fmt(100*x,1)+'%':'—'):fmt(x,2)})]));}
 function fill(){const p=ps.find(p=>key(p)===$('skuSim').value);const v=p?total([p]):[];const n=v[0]-v[1],other=Number.isFinite(v[7])&&Number.isFinite(v[9])?v[7]+v[9]:null;const vals=[p?.price??(n>0?v[2]/n:null),p?.cost,pct(v[4],v[2]),n>0?v[5]/n:null,n>0?v[6]/n:null,n>0&&other!=null?other/n:null,(market==='WB'?22:D.Ozon.vatRates[p?.id])];vals.forEach((x,i)=>$('v'+i).value=Number.isFinite(x)&&x>=0?+x.toFixed(2):'');calc()}
